@@ -25,7 +25,11 @@ jobs:
       - name: Extract Alpha 0.2
         run: |
           mkdir -p project
-          ZIP_FILE="tiendao-alpha02.zip"
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*source-fixed*.zip" | head -n 1)
+
+if [ -z "$ZIP_FILE" ]; then
+  ZIP_FILE=$(find . -maxdepth 1 -type f -iname "tiendao-alpha02.zip" | head -n 1)
+fi
 
           if [ ! -f "$ZIP_FILE" ]; then
             echo "Không tìm thấy source Alpha 0.2!"
