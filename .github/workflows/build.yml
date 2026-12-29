@@ -24,9 +24,14 @@ jobs:
 
       - name: Extract project
         run: |
-          mkdir project
-          unzip TienDao-Alpha-0.1-GitHub-Build-FIX1.zip -d project
-
+          mkdir -p project
+          ZIP_FILE=$(find . -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Không tìm thấy file ZIP!"
+            exit 1
+          fi
+          echo "Đang giải nén: $ZIP_FILE"
+          unzip "$ZIP_FILE" -d project
       - name: Build mod
         working-directory: project
         run: |
