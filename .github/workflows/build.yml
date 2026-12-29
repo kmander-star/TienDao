@@ -2,7 +2,7 @@ name: Build Tien Dao Alpha 0.2
 
 on:
   push:
-    branches: [alpha-0.2]
+    branches: [Alpha-0.2]
   workflow_dispatch:
 
 permissions:
