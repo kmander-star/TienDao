@@ -2,7 +2,8 @@ name: Build Tien Dao Alpha 0.2
 
 on:
   push:
-    branches: [Alpha-0.2]
+    branches:
+      - Alpha-0.2
   workflow_dispatch:
 
 permissions:
@@ -23,31 +24,35 @@ jobs:
           java-version: '21'
 
       - name: Extract Alpha 0.2
+        shell: bash
         run: |
           mkdir -p project
+
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*source-fixed*.zip" | head -n 1)
 
-if [ -z "$ZIP_FILE" ]; then
-  ZIP_FILE=$(find . -maxdepth 1 -type f -iname "tiendao-alpha02.zip" | head -n 1)
-fi
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE=$(find . -maxdepth 1 -type f -iname "tiendao-alpha02.zip" | head -n 1)
+          fi
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Không tìm thấy source Alpha 0.2!"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Source ZIP not found!"
             exit 1
           fi
 
+          echo "Extracting: $ZIP_FILE"
           unzip "$ZIP_FILE" -d project
 
           GRADLEW=$(find project -type f -name gradlew | head -n 1)
 
           if [ -z "$GRADLEW" ]; then
-            echo "Không tìm thấy Gradle Wrapper!"
+            echo "Gradle wrapper not found!"
             exit 1
           fi
 
           echo "PROJECT_DIR=$(dirname "$GRADLEW")" >> "$GITHUB_ENV"
 
       - name: Build mod
+        shell: bash
         run: |
           cd "$PROJECT_DIR"
           chmod +x gradlew
@@ -59,4 +64,3 @@ fi
           name: TienDao-Alpha-0.2
           path: project/**/build/libs/*.jar
           if-no-files-found: error
-          
