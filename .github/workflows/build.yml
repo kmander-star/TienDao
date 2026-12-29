@@ -1,8 +1,8 @@
-name: Build Tien Dao
+name: Build Tien Dao Alpha 0.2
 
 on:
   push:
-    branches: [main]
+    branches: [alpha-0.2]
   workflow_dispatch:
 
 permissions:
@@ -22,24 +22,36 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Extract project
+      - name: Extract Alpha 0.2
         run: |
           mkdir -p project
-          ZIP_FILE=$(find . -type f -iname "*.zip" | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "Không tìm thấy file ZIP!"
+          ZIP_FILE="tiendao-alpha02.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Không tìm thấy source Alpha 0.2!"
             exit 1
           fi
-          echo "Đang giải nén: $ZIP_FILE"
+
           unzip "$ZIP_FILE" -d project
+
+          GRADLEW=$(find project -type f -name gradlew | head -n 1)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "Không tìm thấy Gradle Wrapper!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$(dirname "$GRADLEW")" >> "$GITHUB_ENV"
+
       - name: Build mod
-        working-directory: project
         run: |
+          cd "$PROJECT_DIR"
           chmod +x gradlew
           ./gradlew --no-daemon build
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: TienDao-Alpha-0.1
-          path: project/build/libs/*.jar
+          name: TienDao-Alpha-0.2
+          path: project/**/build/libs/*.jar
+          if-no-files-found: error
