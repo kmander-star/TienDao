@@ -1,49 +1,52 @@
-name: Build tien dao
+name: Build Tien Dao Alpha 0.4
 
 on:
   push:
     branches:
       - "**"
-
+    tags:
+      - "v0.4*"
+      - "alpha-0.4*"
   pull_request:
-
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-tiendao-alpha04-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Minecraft Mod
+    name: Build Minecraft Mod (Alpha 0.4)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Setup Java 21
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Grant Gradle permission
         run: chmod +x ./gradlew
 
       - name: Build mod
+        env:
+          GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g"
         run: ./gradlew build --no-daemon
 
-      - name: Upload mod
+      - name: Upload mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: TienDao-${{ github.ref_name }}
+          name: TienDao-Alpha-0.4-${{ github.ref_name }}
           path: |
             build/libs/*.jar
             !build/libs/*-sources.jar
