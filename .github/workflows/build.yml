@@ -1,9 +1,16 @@
-name: Build TienDao Alpha 0.4
+name: Build Tien Dao Alpha 0.5
 
 on:
   push:
     branches:
-      - "**"
+      - Alpha-0.5
+      - Alpha-0.4
+      - main
+  pull_request:
+    branches:
+      - Alpha-0.5
+      - Alpha-0.4
+      - main
   workflow_dispatch:
 
 permissions:
@@ -17,98 +24,22 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: '21'
+          cache: gradle
 
-      - name: Extract source
-        run: |
-          mkdir -p source
-          ZIP=$(find . -maxdepth 1 -type f -iname "tiendao-alpha04-source.zip" | head -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "Source ZIP not found"
-            exit 1
-          fi
-
-          unzip -q "$ZIP" -d source
-
-      - name: Fix project configuration
-        run: |
-          python3 <<'PY'
-          from pathlib import Path
-
-          root = Path("source/tiendao-alpha04")
-
-          if not root.exists():
-              raise SystemExit("Project directory not found")
-
-          # Enable ForgeGradle's default repositories
-          props = root / "gradle.properties"
-          text = props.read_text()
-
-          text = text.replace(
-              "systemProp.net.minecraftforge.gradle.repo.attach=false",
-              "# systemProp.net.minecraftforge.gradle.repo.attach=false"
-          )
-
-          props.write_text(text)
-
-          # Add Sponge Maven as a normal repository
-          build = root / "build.gradle"
-          text = build.read_text()
-
-          marker = "repositories {"
-
-          if "https://repo.spongepowered.org/repository/maven-public/" not in text:
-              text = text.replace(
-                  marker,
-                  marker + """
-              maven {
-                  name = 'SpongePublic'
-                  url = 'https://repo.spongepowered.org/repository/maven-public/'
-              }
-          """,
-                  1
-              )
-
-          build.write_text(text)
-
-          # Fix Minecraft 1.21.11 CompoundTag API
-          java = root / "src/main/java/com/tiendao/Cultivation.java"
-
-          if not java.exists():
-              raise SystemExit("Cultivation.java not found")
-
-          code = java.read_text()
-
-          if "newData.putAll(oldData);" in code:
-              code = code.replace(
-                  "newData.putAll(oldData);",
-                  "newData.merge(oldData);"
-              )
-              java.write_text(code)
-              print("CompoundTag fixed.")
-          elif "newData.merge(oldData);" in code:
-              print("CompoundTag already fixed.")
-          else:
-              raise SystemExit("Expected CompoundTag code not found.")
-
-          print("Project configuration updated.")
-          PY
+      - name: Grant execute permission
+        run: chmod +x gradlew
 
       - name: Build mod
-        working-directory: source/tiendao-alpha04
-        run: |
-          chmod +x gradlew
-          ./gradlew build --no-daemon
+        run: ./gradlew --no-daemon clean build
 
-      - name: Upload mod
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: TienDao-Alpha-0.4
-          path: source/tiendao-alpha04/build/libs/*.jar
+          name: TienDao-Alpha-0.5
+          path: build/libs/*.jar
           if-no-files-found: error
-          retention-days: 14
