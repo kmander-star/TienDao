@@ -36,9 +36,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Grant Gradle permission
+        working-directory: tiendao-alpha04
         run: chmod +x ./gradlew
 
       - name: Build mod
+        working-directory: tiendao-alpha04
         env:
           GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g"
         run: ./gradlew build --no-daemon
@@ -48,8 +50,8 @@ jobs:
         with:
           name: TienDao-Alpha-0.4-${{ github.ref_name }}
           path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-javadoc.jar
+            tiendao-alpha04/build/libs/*.jar
+            !tiendao-alpha04/build/libs/*-sources.jar
+            !tiendao-alpha04/build/libs/*-javadoc.jar
           if-no-files-found: error
           retention-days: 14
