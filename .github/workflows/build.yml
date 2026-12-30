@@ -6,13 +6,11 @@ on:
       - Alpha-0.5
       - Alpha-0.4
       - main
-
   pull_request:
     branches:
       - Alpha-0.5
       - Alpha-0.4
       - main
-
   workflow_dispatch:
 
 permissions:
@@ -33,29 +31,55 @@ jobs:
           java-version: '21'
 
       - name: Find and extract source ZIP
+        shell: bash
         run: |
           set -e
+          ZIP=""
 
-          echo "Searching for source ZIP..."
-
-          ZIP=$(find . -maxdepth 1 -type f \
-            -iname '*Full_Source*.zip' -o -iname '*Source_Fixed*.zip' \
-            | head -1)
+          for file in ./*.zip; do
+            if [ -f "$file" ]; then
+              ZIP="$file"
+              break
+            fi
+          done
 
           if [ -z "$ZIP" ]; then
-            echo "ERROR: Source ZIP not found!"
-            echo "Available files:"
+            echo "ERROR: No ZIP file found!"
             ls -lah
             exit 1
           fi
 
-          echo "Found: $ZIP"
-
+          echo "Found source: $ZIP"
           mkdir -p source
           unzip -o "$ZIP" -d source
 
       - name: Locate Gradle project
+        shell: bash
         run: |
           set -e
 
-          PROJECT_DIR=$(find source -name gradlew -type f -printf '%h\n' | head
+          PROJECT_DIR=$(find source -type f -name gradlew -print -quit)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: gradlew not found!"
+            find source -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_DIR")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project found: $PROJECT_DIR"
+
+      - name: Grant execute permission
+        run: chmod +x "$PROJECT_DIR/gradlew"
+
+      - name: Build mod
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: ./gradlew --no-daemon clean build
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: TienDao-Alpha-0.5
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
