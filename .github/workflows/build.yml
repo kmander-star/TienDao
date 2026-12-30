@@ -26,62 +26,65 @@ jobs:
       - name: Extract source
         run: |
           mkdir -p source
-          ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+
+          ZIP=$(find . -maxdepth 1 -type f -iname "tiendao-alpha04-source.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "Source ZIP not found"
+            echo "ERROR: tiendao-alpha04-source.zip not found"
+            echo "Available ZIP files:"
+            find . -maxdepth 1 -type f -iname "*.zip"
             exit 1
           fi
 
+          echo "Extracting: $ZIP"
           unzip -q "$ZIP" -d source
 
-      - name: Fix Maven repositories
-        run: |
-          PROJECT=$(find source -type f -name build.gradle -print -quit)
+          echo "===== EXTRACTED FILES ====="
+          find source -type f -name "Cultivation.java"
 
-          if [ -z "$PROJECT" ]; then
-            echo "build.gradle not found"
+      - name: Fix Java compatibility
+        run: |
+          FILE=$(find source -type f -name "Cultivation.java" | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "Cultivation.java not found."
+            echo "Java files available:"
+            find source -type f -name "*.java" | head -100
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$PROJECT")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found: $FILE"
 
-          python3 - "$PROJECT_DIR" <<'PY'
+          python3 - "$FILE" <<'PY'
           import sys
           from pathlib import Path
 
-          root = Path(sys.argv[1])
+          file = Path(sys.argv[1])
+          text = file.read_text()
 
-          props = root / "gradle.properties"
-          if props.exists():
-              text = props.read_text()
-              text = text.replace(
-                  "systemProp.net.minecraftforge.gradle.repo.attach=false",
-                  "# systemProp.net.minecraftforge.gradle.repo.attach=false"
-              )
-              props.write_text(text)
+          old = "newData.putAll(oldData);"
+          new = "newData.merge(oldData);"
 
-          build = root / "build.gradle"
-          text = build.read_text()
-
-          repositories = """
-              maven {
-                  name = 'SpongePublic'
-                  url = 'https://repo.spongepowered.org/repository/maven-public/'
-              }
-              maven {
-                  name = 'CarmPublic'
-                  url = 'https://repo.carm.cc/repository/maven-public/'
-              }
-          """
-
-          if "name = 'SpongePublic'" not in text:
-              text = text.replace("repositories {", "repositories {" + repositories, 1)
-
-          build.write_text(text)
-          print("Repository configuration updated.")
+          if old in text:
+              text = text.replace(old, new)
+              file.write_text(text)
+              print("Successfully fixed CompoundTag compatibility.")
+          elif new in text:
+              print("The compatibility fix is already applied.")
+          else:
+              raise SystemExit("Expected code not found. Manual inspection required.")
           PY
+
+      - name: Locate Gradle project
+        run: |
+          WRAPPER=$(find source -type f -name gradlew -print -quit)
+
+          if [ -z "$WRAPPER" ]; then
+            echo "Gradle wrapper not found"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$(dirname "$WRAPPER")" >> "$GITHUB_ENV"
 
       - name: Build mod
         run: |
