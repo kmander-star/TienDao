@@ -1,4 +1,4 @@
-name: Inspect TienDao Alpha 0.4
+name: Build TienDao Alpha 0.4
 
 on:
   push:
@@ -10,49 +10,89 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
-    name: Inspect source code
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Extract source ZIP
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Extract source
         run: |
           mkdir -p source
           ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ERROR: Source ZIP not found"
+            echo "Source ZIP not found"
             exit 1
           fi
 
-          echo "Found ZIP: $ZIP"
           unzip -q "$ZIP" -d source
 
-      - name: Show project files
+      - name: Fix Maven repositories
         run: |
-          echo "===== PROJECT STRUCTURE ====="
-          find source -maxdepth 4 -type f | sort | head -200
+          PROJECT=$(find source -type f -name build.gradle -print -quit)
 
-      - name: Read Gradle configuration
-        run: |
-          for FILE in $(find source -type f \( \
-            -name "build.gradle" -o \
-            -name "build.gradle.kts" -o \
-            -name "settings.gradle" -o \
-            -name "settings.gradle.kts" -o \
-            -name "gradle.properties" -o \
-            -name "gradle-wrapper.properties" \
-          \)); do
-            echo ""
-            echo "======================================"
-            echo "FILE: $FILE"
-            echo "======================================"
-            cat "$FILE"
-          done
+          if [ -z "$PROJECT" ]; then
+            echo "build.gradle not found"
+            exit 1
+          fi
 
-      - name: Check Gradle wrapper
+          PROJECT_DIR=$(dirname "$PROJECT")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          python3 - "$PROJECT_DIR" <<'PY'
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+
+          props = root / "gradle.properties"
+          if props.exists():
+              text = props.read_text()
+              text = text.replace(
+                  "systemProp.net.minecraftforge.gradle.repo.attach=false",
+                  "# systemProp.net.minecraftforge.gradle.repo.attach=false"
+              )
+              props.write_text(text)
+
+          build = root / "build.gradle"
+          text = build.read_text()
+
+          repositories = """
+              maven {
+                  name = 'SpongePublic'
+                  url = 'https://repo.spongepowered.org/repository/maven-public/'
+              }
+              maven {
+                  name = 'CarmPublic'
+                  url = 'https://repo.carm.cc/repository/maven-public/'
+              }
+          """
+
+          if "name = 'SpongePublic'" not in text:
+              text = text.replace("repositories {", "repositories {" + repositories, 1)
+
+          build.write_text(text)
+          print("Repository configuration updated.")
+          PY
+
+      - name: Build mod
         run: |
-          find source -type f -name gradlew -print
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Upload mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: TienDao-Alpha-0.4
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
