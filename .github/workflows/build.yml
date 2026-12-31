@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
@@ -25,21 +25,16 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Locate and extract uploaded project ZIP
+      - name: Locate and extract project ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP=$(git log -1 --name-only --pretty=format: | grep -E '^TienDao_2\.0.*\.zip$' | head -n 1 || true)
+          ZIP=$(find . -maxdepth 1 -type f -name 'TienDao_2.0*.zip' -printf '%f\n' | sort | tail -n 1)
 
-          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
-            ZIP=$(find . -maxdepth 1 -type f -name 'TienDao_2.0*.zip' -printf '%f\n' | sort | tail -n 1)
-          fi
-
-          if [ -z "${ZIP:-}" ] || [ ! -f "$ZIP" ]; then
-            echo "Could not find uploaded project ZIP."
-            ls -lah
+          if [ -z "${ZIP:-}" ]; then
+            echo "Project ZIP not found!"
             exit 1
           fi
 
@@ -51,7 +46,7 @@ jobs:
           BUILD_DIR=$(find extracted -mindepth 1 -maxdepth 3 -type f -name build.gradle -printf '%h\n' | head -n 1)
 
           if [ -z "$BUILD_DIR" ]; then
-            echo "Could not find build.gradle."
+            echo "build.gradle not found!"
             exit 1
           fi
 
@@ -60,20 +55,17 @@ jobs:
           test -f "$BUILD_DIR/settings.gradle"
           test -d "$BUILD_DIR/src/main/java"
 
-      - name: Set up Java 21
+      - name: Set up Java 25
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           architecture: x64
 
-      - name: Verify Java and project
-        working-directory: ${{ steps.project.outputs.dir }}
+      - name: Verify Java
         run: |
           java -version
-          test -f build.gradle
-          test -f gradle.properties
-          grep -E 'minecraft_version=|forge_version=|mapping_channel=|mapping_version=' gradle.properties
+          echo "JAVA_HOME=$JAVA_HOME"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -88,57 +80,72 @@ jobs:
             ~/.gradle/wrapper
             ~/.m2/repository
             ${{ steps.project.outputs.dir }}/.gradle/mavenizer
-          key: ${{ runner.os }}-tiendao-${{ hashFiles('**/build.gradle', '**/gradle.properties', '**/settings.gradle') }}
+          key: ${{ runner.os }}-tiendao-java25-${{ hashFiles('**/build.gradle', '**/gradle.properties', '**/settings.gradle') }}
           restore-keys: |
+            ${{ runner.os }}-tiendao-java25-
             ${{ runner.os }}-tiendao-
             ${{ runner.os }}-gradle-
 
-      - name: Check Mojang metadata endpoints
+      - name: Diagnose Minecraft mappings endpoints
         shell: bash
         run: |
           set +e
 
-          for URL in \
-            'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json' \
-            'https://launchermeta.mojang.com/mc/game/version_manifest_v2.json'
-          do
-            echo "Checking $URL"
-            curl -fL --retry 2 --retry-all-errors \
-              --connect-timeout 20 --max-time 90 \
+          URLS=(
+            "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+            "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
+          )
+
+          for URL in "${URLS[@]}"; do
+            echo "================================"
+            echo "Testing: $URL"
+
+            curl -fL \
+              --retry 5 \
+              --retry-all-errors \
+              --retry-delay 5 \
+              --connect-timeout 30 \
+              --max-time 180 \
               -o /dev/null \
-              -w 'HTTP %{http_code}; downloaded %{size_download} bytes\n' \
+              -w "HTTP %{http_code} | Time %{time_total}s | Size %{size_download}\n" \
               "$URL"
+
+            echo "Exit code: $?"
           done
 
           exit 0
 
-      - name: Build with retries
+      - name: Build with extended timeout and retries
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         env:
           GRADLE_OPTS: >-
-            -Dorg.gradle.internal.http.connectionTimeout=180000
-            -Dorg.gradle.internal.http.socketTimeout=180000
+            -Dorg.gradle.internal.http.connectionTimeout=300000
+            -Dorg.gradle.internal.http.socketTimeout=300000
         run: |
           set -euo pipefail
 
-          gradle --no-daemon --max-workers=1 --no-configuration-cache clean
-
           for attempt in 1 2 3 4 5; do
-            echo "Build attempt ${attempt}/5"
+            echo "================================"
+            echo "BUILD ATTEMPT ${attempt}/5"
 
-            if gradle --no-daemon --max-workers=1 --no-configuration-cache build --stacktrace; then
+            if gradle --no-daemon \
+              --max-workers=1 \
+              --no-configuration-cache \
+              build --stacktrace; then
+
+              echo "BUILD SUCCESSFUL"
               exit 0
             fi
 
             if [ "$attempt" -lt 5 ]; then
               WAIT=$((attempt * 60))
-              echo "Retrying in ${WAIT} seconds..."
+              echo "Build failed. Waiting ${WAIT}s before retry."
               sleep "$WAIT"
             fi
           done
 
-          echo "Build failed after five attempts."
+          echo "BUILD FAILED AFTER 5 ATTEMPTS"
           exit 1
 
       - name: Upload built mod
