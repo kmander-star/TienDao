@@ -33,7 +33,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.14.3'
+          gradle-version: '9.3.0'
 
       - name: Extract source ZIP
         shell: bash
@@ -60,7 +60,7 @@ jobs:
           set -e
 
           BUILD_FILE=$(find extracted \
-            -type f \( -name build.gradle -o -name build.gradle.kts \) \
+            -type f -name build.gradle -o -name build.gradle.kts \
             -print | head -n 1)
 
           if [ -z "$BUILD_FILE" ]; then
@@ -87,22 +87,4 @@ jobs:
           fi
 
           if [ ! -d src/main/java ]; then
-            echo "ERROR: src/main/java missing!"
-            exit 1
-          fi
-
-          if [ ! -d src/main/resources ]; then
-            echo "ERROR: src/main/resources missing!"
-            exit 1
-          fi
-
-      - name: Build mod
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle --no-daemon clean build
-
-      - name: Upload JAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: TienDao-1.0
-          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
-          if-no-files-found: error
+            echo "ERROR
