@@ -40,7 +40,7 @@ jobs:
         run: |
           set -e
 
-          ZIP_FILE=$(find . -maxdepth 2 -type f -name '*.zip' | head -n 1)
+          ZIP_FILE=$(find . -maxdepth 2 -type f -name '*.zip' -print -quit)
 
           if [ -z "$ZIP_FILE" ]; then
             echo "ERROR: Source ZIP not found!"
@@ -59,9 +59,11 @@ jobs:
         run: |
           set -e
 
-          BUILD_FILE=$(find extracted \
-            -type f -name build.gradle -o -name build.gradle.kts \
-            -print | head -n 1)
+          BUILD_FILE=$(find extracted -type f -name 'build.gradle' -print -quit)
+
+          if [ -z "$BUILD_FILE" ]; then
+            BUILD_FILE=$(find extracted -type f -name 'build.gradle.kts' -print -quit)
+          fi
 
           if [ -z "$BUILD_FILE" ]; then
             echo "ERROR: Gradle project not found!"
@@ -87,4 +89,22 @@ jobs:
           fi
 
           if [ ! -d src/main/java ]; then
-            echo "ERROR
+            echo "ERROR: src/main/java missing!"
+            exit 1
+          fi
+
+          if [ ! -d src/main/resources ]; then
+            echo "ERROR: src/main/resources missing!"
+            exit 1
+          fi
+
+      - name: Build mod
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon clean build
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: TienDao-1.0
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
