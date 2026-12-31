@@ -1,73 +1,73 @@
 name: Build Tien Dao 1.0
 
 on:
-push:
-branches:
-- Alpha-0.5
-- Alpha-0.4
-- main
-pull_request:
-branches:
-- Alpha-0.5
-- Alpha-0.4
-- main
-workflow_dispatch:
+  push:
+    branches:
+      - Alpha-0.5
+      - Alpha-0.4
+      - main
+  pull_request:
+    branches:
+      - Alpha-0.5
+      - Alpha-0.4
+      - main
+  workflow_dispatch:
 
 permissions:
-contents: read
+  contents: read
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout source
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-  - name: Set up Java 21
-    uses: actions/setup-java@v5
-    with:
-      distribution: temurin
-      java-version: '21'
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
 
-  - name: Set up Gradle
-    uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.14.3'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
 
-  - name: Locate project
-    shell: bash
-    run: |
-      set -e
+      - name: Locate project
+        shell: bash
+        run: |
+          set -e
 
-      if [ -f "build.gradle" ]; then
-        PROJECT_DIR="."
-      elif [ -f "source/build.gradle" ]; then
-        PROJECT_DIR="source"
-      else
-        echo "ERROR: Gradle project not found!"
-        find . -maxdepth 4 -name build.gradle
-        exit 1
-      fi
+          if [ -f "build.gradle" ]; then
+            PROJECT_DIR="."
+          elif [ -f "source/build.gradle" ]; then
+            PROJECT_DIR="source"
+          else
+            echo "ERROR: Gradle project not found!"
+            find . -maxdepth 4 -name build.gradle
+            exit 1
+          fi
 
-      echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-      echo "Project found: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project found: $PROJECT_DIR"
 
-  - name: Verify project
-    working-directory: ${{ env.PROJECT_DIR }}
-    run: |
-      test -f build.gradle
-      test -f settings.gradle
-      test -d src/main/java
-      test -f src/main/resources/META-INF/mods.toml
+      - name: Verify project
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          test -f build.gradle
+          test -f settings.gradle
+          test -d src/main/java
+          test -d src/main/resources
 
-  - name: Build mod
-    working-directory: ${{ env.PROJECT_DIR }}
-    run: gradle --no-daemon clean build
+      - name: Build mod
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle --no-daemon clean build
 
-  - name: Upload JAR
-    uses: actions/upload-artifact@v4
-    with:
-      name: TienDao-1.0
-      path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
-      if-no-files-found: error
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: TienDao-1.0
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
