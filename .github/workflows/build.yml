@@ -35,22 +35,38 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
+      - name: Extract source ZIP
+        shell: bash
+        run: |
+          set -e
+
+          ZIP_FILE=$(find . -maxdepth 2 -type f -name '*.zip' | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Source ZIP not found!"
+            exit 1
+          fi
+
+          echo "Found ZIP: $ZIP_FILE"
+
+          mkdir -p extracted
+          unzip -q "$ZIP_FILE" -d extracted
+
+          echo "Source extracted successfully."
+
       - name: Locate project
         shell: bash
         run: |
           set -e
 
-          echo "Searching for Gradle project..."
-
-          BUILD_FILE=$(find . \
-            -type d \( -name .git -o -name .gradle \) -prune -o \
-            -type f \( -name build.gradle -o -name build.gradle.kts \) -print \
-            | head -n 1)
+          BUILD_FILE=$(find extracted \
+            -type f \( -name build.gradle -o -name build.gradle.kts \) \
+            -print | head -n 1)
 
           if [ -z "$BUILD_FILE" ]; then
-            echo "ERROR: No Gradle build file found!"
-            echo "Repository structure:"
-            find . -maxdepth 6 -type f | sort | head -n 300
+            echo "ERROR: Gradle project not found!"
+            echo "Extracted file structure:"
+            find extracted -maxdepth 6 -type f | sort | head -n 300
             exit 1
           fi
 
@@ -58,7 +74,6 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Found project: $PROJECT_DIR"
-          echo "Build file: $BUILD_FILE"
 
       - name: Verify project
         working-directory: ${{ env.PROJECT_DIR }}
@@ -67,17 +82,17 @@ jobs:
           set -e
 
           if [ ! -f settings.gradle ] && [ ! -f settings.gradle.kts ]; then
-            echo "ERROR: settings.gradle or settings.gradle.kts not found!"
+            echo "ERROR: Settings file missing!"
             exit 1
           fi
 
           if [ ! -d src/main/java ]; then
-            echo "ERROR: src/main/java not found!"
+            echo "ERROR: src/main/java missing!"
             exit 1
           fi
 
           if [ ! -d src/main/resources ]; then
-            echo "ERROR: src/main/resources not found!"
+            echo "ERROR: src/main/resources missing!"
             exit 1
           fi
 
