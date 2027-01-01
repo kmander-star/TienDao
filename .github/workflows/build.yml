@@ -46,8 +46,7 @@ jobs:
             exit 0
           fi
           mkdir -p .build-input
-          ARCHIVE=$(find . -maxdepth 2 -type f -name 'TienDao_SuperPath_Integrated_Source.zip' -print -quit)
-          if [ -z "$ARCHIVE" ]; then
+          ARCHIVE=$(find . -maxdepth 2 -type f -name 'TienDao_SuperPath_Integrated_Source*.zip' -print -quit)
             echo 'Cannot find projects/ directories or TienDao_SuperPath_Integrated_Source.zip at repository root.'
             ls -lah
             exit 1
@@ -130,7 +129,7 @@ jobs:
             exit 0
           fi
           mkdir -p .build-input
-          ARCHIVE=$(find . -maxdepth 2 -type f -name 'TienDao_SuperPath_Integrated_Source.zip' -print -quit)
+          ARCHIVE=$(find . -maxdepth 2 -type f -name 'TienDao_SuperPath_Integrated_Source*.zip' -print -quit)
           if [ -z "$ARCHIVE" ]; then
             echo 'Cannot find projects/ directories or TienDao_SuperPath_Integrated_Source.zip at repository root.'
             ls -lah
