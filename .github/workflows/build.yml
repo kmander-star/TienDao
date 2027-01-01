@@ -44,44 +44,57 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Locate source projects
+      - name: Locate and extract source
         id: locate
         shell: bash
         run: |
           set -euo pipefail
 
-          TD=$(find . -type f -path '*/projects/TienDao/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
-          SP=$(find . -type f -path '*/projects/SuperPath/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
+          TD=$(find . -type f -path '*/projects/TienDao/build.gradle' \
+            -not -path './.build-input/*' -print -quit | xargs -r dirname)
 
-          if [ -n "$TD" ] && [ -n "$SP" ]; then
-            echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
-            echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          mkdir -p .build-input
-
-          ARCHIVE=$(find . -maxdepth 3 -type f \
-            \( -iname '*Integrated*Source*.zip' -o -iname '*ModelAssets*Stage*.zip' \) \
-            -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
-
-          if [ -z "$ARCHIVE" ]; then
-            echo "Cannot find source projects or integrated ZIP archive."
-            find . -maxdepth 3 -type f -name '*.zip' -print
-            exit 1
-          fi
-
-          echo "Extracting $ARCHIVE"
-          unzip -q -o "$ARCHIVE" -d .build-input
-
-          TD=$(find .build-input -type f -path '*/projects/TienDao/build.gradle' -print -quit | xargs -r dirname)
-          SP=$(find .build-input -type f -path '*/projects/SuperPath/build.gradle' -print -quit | xargs -r dirname)
+          SP=$(find . -type f -path '*/projects/SuperPath/build.gradle' \
+            -not -path './.build-input/*' -print -quit | xargs -r dirname)
 
           if [ -z "$TD" ] || [ -z "$SP" ]; then
-            echo "Integrated archive is missing a project."
-            find .build-input -maxdepth 6 -type f -name build.gradle -print
+            mkdir -p .build-input
+
+            ARCHIVE=$(find . -maxdepth 3 -type f -iname '*CI_BuildRecovery*.zip' \
+              -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+
+            if [ -z "$ARCHIVE" ]; then
+              ARCHIVE=$(find . -maxdepth 3 -type f -iname '*.zip' \
+                ! -iname 'gradle-*-bin.zip' \
+                -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+            fi
+
+            if [ -z "$ARCHIVE" ]; then
+              echo "ERROR: No source ZIP archive found."
+              find . -maxdepth 3 -type f -print
+              exit 1
+            fi
+
+            echo "Using source archive: $ARCHIVE"
+
+            unzip -q -o "$ARCHIVE" -d .build-input
+
+            TD=$(find .build-input -type f \
+              -path '*/projects/TienDao/build.gradle' \
+              -print -quit | xargs -r dirname)
+
+            SP=$(find .build-input -type f \
+              -path '*/projects/SuperPath/build.gradle' \
+              -print -quit | xargs -r dirname)
+          fi
+
+          if [ -z "$TD" ] || [ -z "$SP" ]; then
+            echo "ERROR: Required projects were not found."
+            find . -type f -name build.gradle -print
             exit 1
           fi
+
+          echo "TienDao source: $TD"
+          echo "SuperPath source: $SP"
 
           echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
           echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
@@ -101,21 +114,22 @@ jobs:
 
       - name: Build Tien Dao
         working-directory: ${{ steps.locate.outputs.tiendao_dir }}
+        shell: bash
         env:
           GRADLE_OPTS: >-
             -Dorg.gradle.internal.http.connectionTimeout=180000
             -Dorg.gradle.internal.http.socketTimeout=180000
-        shell: bash
         run: |
           set -euo pipefail
 
           java -version
-          grep -E 'minecraft_version=|forge_version=|mod_version=' gradle.properties
+          gradle --version
 
           for attempt in 1 2 3; do
             echo "Tien Dao build attempt ${attempt}/3"
 
-            if gradle --no-daemon --max-workers=1 --no-configuration-cache clean build --stacktrace; then
+            if gradle --no-daemon --max-workers=1 \
+              --no-configuration-cache clean build --stacktrace; then
               exit 0
             fi
 
@@ -125,6 +139,7 @@ jobs:
             fi
           done
 
+          echo "Tien Dao build failed after 3 attempts."
           exit 1
 
       - name: Upload Tien Dao JAR
@@ -145,44 +160,57 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Locate source projects
+      - name: Locate and extract source
         id: locate
         shell: bash
         run: |
           set -euo pipefail
 
-          TD=$(find . -type f -path '*/projects/TienDao/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
-          SP=$(find . -type f -path '*/projects/SuperPath/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
+          TD=$(find . -type f -path '*/projects/TienDao/build.gradle' \
+            -not -path './.build-input/*' -print -quit | xargs -r dirname)
 
-          if [ -n "$TD" ] && [ -n "$SP" ]; then
-            echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
-            echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          mkdir -p .build-input
-
-          ARCHIVE=$(find . -maxdepth 3 -type f \
-            \( -iname '*Integrated*Source*.zip' -o -iname '*ModelAssets*Stage*.zip' \) \
-            -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
-
-          if [ -z "$ARCHIVE" ]; then
-            echo "Cannot find source projects or integrated ZIP archive."
-            find . -maxdepth 3 -type f -name '*.zip' -print
-            exit 1
-          fi
-
-          echo "Extracting $ARCHIVE"
-          unzip -q -o "$ARCHIVE" -d .build-input
-
-          TD=$(find .build-input -type f -path '*/projects/TienDao/build.gradle' -print -quit | xargs -r dirname)
-          SP=$(find .build-input -type f -path '*/projects/SuperPath/build.gradle' -print -quit | xargs -r dirname)
+          SP=$(find . -type f -path '*/projects/SuperPath/build.gradle' \
+            -not -path './.build-input/*' -print -quit | xargs -r dirname)
 
           if [ -z "$TD" ] || [ -z "$SP" ]; then
-            echo "Integrated archive is missing a project."
-            find .build-input -maxdepth 6 -type f -name build.gradle -print
+            mkdir -p .build-input
+
+            ARCHIVE=$(find . -maxdepth 3 -type f -iname '*CI_BuildRecovery*.zip' \
+              -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+
+            if [ -z "$ARCHIVE" ]; then
+              ARCHIVE=$(find . -maxdepth 3 -type f -iname '*.zip' \
+                ! -iname 'gradle-*-bin.zip' \
+                -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+            fi
+
+            if [ -z "$ARCHIVE" ]; then
+              echo "ERROR: No source ZIP archive found."
+              find . -maxdepth 3 -type f -print
+              exit 1
+            fi
+
+            echo "Using source archive: $ARCHIVE"
+
+            unzip -q -o "$ARCHIVE" -d .build-input
+
+            TD=$(find .build-input -type f \
+              -path '*/projects/TienDao/build.gradle' \
+              -print -quit | xargs -r dirname)
+
+            SP=$(find .build-input -type f \
+              -path '*/projects/SuperPath/build.gradle' \
+              -print -quit | xargs -r dirname)
+          fi
+
+          if [ -z "$TD" ] || [ -z "$SP" ]; then
+            echo "ERROR: Required projects were not found."
+            find . -type f -name build.gradle -print
             exit 1
           fi
+
+          echo "TienDao source: $TD"
+          echo "SuperPath source: $SP"
 
           echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
           echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
@@ -202,21 +230,22 @@ jobs:
 
       - name: Build Super Path
         working-directory: ${{ steps.locate.outputs.superpath_dir }}
+        shell: bash
         env:
           GRADLE_OPTS: >-
             -Dorg.gradle.internal.http.connectionTimeout=180000
             -Dorg.gradle.internal.http.socketTimeout=180000
-        shell: bash
         run: |
           set -euo pipefail
 
           java -version
-          grep -E 'minecraft_version=|forge_version=|mod_version=' gradle.properties
+          gradle --version
 
           for attempt in 1 2 3; do
             echo "Super Path build attempt ${attempt}/3"
 
-            if gradle --no-daemon --max-workers=1 --no-configuration-cache clean build --stacktrace; then
+            if gradle --no-daemon --max-workers=1 \
+              --no-configuration-cache clean build --stacktrace; then
               exit 0
             fi
 
@@ -226,6 +255,7 @@ jobs:
             fi
           done
 
+          echo "Super Path build failed after 3 attempts."
           exit 1
 
       - name: Upload Super Path JAR
