@@ -1,10 +1,20 @@
-name: Build Tiên Đạo + Super Path
+name: Build Tien Dao + Super Path
 
 on:
   push:
-    branches: [main, master, Alpha-0.5, Alpha-0.4]
+    branches:
+      - main
+      - master
+      - Alpha-0.5
+      - Alpha-0.4
+
   pull_request:
-    branches: [main, master, Alpha-0.5, Alpha-0.4]
+    branches:
+      - main
+      - master
+      - Alpha-0.5
+      - Alpha-0.4
+
   workflow_dispatch:
     inputs:
       build_target:
@@ -25,41 +35,86 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
+  # ==========================================
+  # BUILD TIEN DAO
+  # ==========================================
+
   build-tiendao:
+
     if: github.event_name != 'workflow_dispatch' || inputs.build_target == 'all' || inputs.build_target == 'tiendao'
+
     runs-on: ubuntu-latest
     timeout-minutes: 100
+
     steps:
-      - name: Checkout
+
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate both source projects
+      - name: Locate source projects
         id: locate
         shell: bash
         run: |
           set -euo pipefail
-          TD=$(find . -type f -path '*/projects/TienDao/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
-          SP=$(find . -type f -path '*/projects/SuperPath/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
+
+          echo "Searching for source projects..."
+
+          TD=$(find . -type f \
+            -path '*/projects/TienDao/build.gradle' \
+            -not -path './.build-input/*' \
+            -print -quit | xargs -r dirname)
+
+          SP=$(find . -type f \
+            -path '*/projects/SuperPath/build.gradle' \
+            -not -path './.build-input/*' \
+            -print -quit | xargs -r dirname)
+
           if [ -n "$TD" ] && [ -n "$SP" ]; then
             echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
             echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
           mkdir -p .build-input
-          ARCHIVE=$(find . -maxdepth 2 -type f -name 'TienDao_SuperPath_Integrated_Source*.zip' -print -quit)
-            echo 'Cannot find projects/ directories or TienDao_SuperPath_Integrated_Source.zip at repository root.'
-            ls -lah
+
+          ARCHIVE=$(find . -maxdepth 2 \
+            -type f \
+            -name 'TienDao_SuperPath_Integrated_Source*.zip' \
+            -print -quit)
+
+          if [ -z "$ARCHIVE" ]; then
+            echo "ERROR: Source ZIP not found."
+            find . -maxdepth 3 -type f
             exit 1
           fi
-          echo "Extracting $ARCHIVE"
+
+          echo "Found archive: $ARCHIVE"
+
           unzip -q -o "$ARCHIVE" -d .build-input
-          TD=$(find .build-input -type f -path '*/projects/TienDao/build.gradle' -print -quit | xargs -r dirname)
-          SP=$(find .build-input -type f -path '*/projects/SuperPath/build.gradle' -print -quit | xargs -r dirname)
+
+          TD=$(find .build-input -type f \
+            -path '*/projects/TienDao/build.gradle' \
+            -print -quit | xargs -r dirname)
+
+          SP=$(find .build-input -type f \
+            -path '*/projects/SuperPath/build.gradle' \
+            -print -quit | xargs -r dirname)
+
           if [ -z "$TD" ] || [ -z "$SP" ]; then
-            echo 'Integrated archive is missing one of the two Gradle projects.'
-            find .build-input -maxdepth 6 -type f -name build.gradle -print
+            echo "ERROR: Missing source project."
+
+            find .build-input -maxdepth 7 \
+              -type f \
+              -name build.gradle \
+              -print
+
             exit 1
           fi
+
+          echo "Tiên Đạo: $TD"
+          echo "Super Path: $SP"
+
           echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
           echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
 
@@ -70,7 +125,7 @@ jobs:
           java-version: '21'
           architecture: x64
 
-      - name: Set up Gradle 9.3.0
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.0'
@@ -78,25 +133,46 @@ jobs:
 
       - name: Build Tiên Đạo
         working-directory: ${{ steps.locate.outputs.tiendao_dir }}
+        shell: bash
+
         env:
           GRADLE_OPTS: >-
             -Dorg.gradle.internal.http.connectionTimeout=180000
             -Dorg.gradle.internal.http.socketTimeout=180000
-        shell: bash
+
         run: |
           set -euo pipefail
+
           java -version
-          grep -E 'minecraft_version=|forge_version=|mod_version=' gradle.properties
+
+          echo "Checking Gradle properties..."
+
+          grep -E \
+            'minecraft_version=|forge_version=|mod_version=' \
+            gradle.properties || true
+
           for attempt in 1 2 3; do
+
             echo "Tiên Đạo build attempt ${attempt}/3"
-            if gradle --no-daemon --max-workers=1 --no-configuration-cache clean build --stacktrace; then
+
+            if gradle \
+              --no-daemon \
+              --max-workers=1 \
+              --no-configuration-cache \
+              clean build --stacktrace
+            then
+              echo "Tiên Đạo BUILD SUCCESS!"
               exit 0
             fi
+
             if [ "$attempt" -lt 3 ]; then
-              echo 'Build failed; waiting 30 seconds before retry (useful for transient Forge/Maven timeouts).'
+              echo "Build failed. Retrying in 30 seconds..."
               sleep 30
             fi
+
           done
+
+          echo "Tiên Đạo BUILD FAILED!"
           exit 1
 
       - name: Upload Tiên Đạo JAR
@@ -108,42 +184,86 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+  # ==========================================
+  # BUILD SUPER PATH
+  # ==========================================
+
   build-superpath:
+
     if: github.event_name != 'workflow_dispatch' || inputs.build_target == 'all' || inputs.build_target == 'superpath'
+
     runs-on: ubuntu-latest
     timeout-minutes: 100
+
     steps:
-      - name: Checkout
+
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate both source projects
+      - name: Locate source projects
         id: locate
         shell: bash
         run: |
           set -euo pipefail
-          TD=$(find . -type f -path '*/projects/TienDao/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
-          SP=$(find . -type f -path '*/projects/SuperPath/build.gradle' -not -path './.build-input/*' -print -quit | xargs -r dirname)
+
+          echo "Searching for source projects..."
+
+          TD=$(find . -type f \
+            -path '*/projects/TienDao/build.gradle' \
+            -not -path './.build-input/*' \
+            -print -quit | xargs -r dirname)
+
+          SP=$(find . -type f \
+            -path '*/projects/SuperPath/build.gradle' \
+            -not -path './.build-input/*' \
+            -print -quit | xargs -r dirname)
+
           if [ -n "$TD" ] && [ -n "$SP" ]; then
             echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
             echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
           mkdir -p .build-input
-          ARCHIVE=$(find . -maxdepth 2 -type f -name 'TienDao_SuperPath_Integrated_Source*.zip' -print -quit)
+
+          ARCHIVE=$(find . -maxdepth 2 \
+            -type f \
+            -name 'TienDao_SuperPath_Integrated_Source*.zip' \
+            -print -quit)
+
           if [ -z "$ARCHIVE" ]; then
-            echo 'Cannot find projects/ directories or TienDao_SuperPath_Integrated_Source.zip at repository root.'
-            ls -lah
+            echo "ERROR: Source ZIP not found."
+            find . -maxdepth 3 -type f
             exit 1
           fi
-          echo "Extracting $ARCHIVE"
+
+          echo "Found archive: $ARCHIVE"
+
           unzip -q -o "$ARCHIVE" -d .build-input
-          TD=$(find .build-input -type f -path '*/projects/TienDao/build.gradle' -print -quit | xargs -r dirname)
-          SP=$(find .build-input -type f -path '*/projects/SuperPath/build.gradle' -print -quit | xargs -r dirname)
+
+          TD=$(find .build-input -type f \
+            -path '*/projects/TienDao/build.gradle' \
+            -print -quit | xargs -r dirname)
+
+          SP=$(find .build-input -type f \
+            -path '*/projects/SuperPath/build.gradle' \
+            -print -quit | xargs -r dirname)
+
           if [ -z "$TD" ] || [ -z "$SP" ]; then
-            echo 'Integrated archive is missing one of the two Gradle projects.'
-            find .build-input -maxdepth 6 -type f -name build.gradle -print
+            echo "ERROR: Missing source project."
+
+            find .build-input -maxdepth 7 \
+              -type f \
+              -name build.gradle \
+              -print
+
             exit 1
           fi
+
+          echo "Tiên Đạo: $TD"
+          echo "Super Path: $SP"
+
           echo "tiendao_dir=$TD" >> "$GITHUB_OUTPUT"
           echo "superpath_dir=$SP" >> "$GITHUB_OUTPUT"
 
@@ -154,7 +274,7 @@ jobs:
           java-version: '21'
           architecture: x64
 
-      - name: Set up Gradle 9.3.0
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.0'
@@ -162,25 +282,46 @@ jobs:
 
       - name: Build Super Path
         working-directory: ${{ steps.locate.outputs.superpath_dir }}
+        shell: bash
+
         env:
           GRADLE_OPTS: >-
             -Dorg.gradle.internal.http.connectionTimeout=180000
             -Dorg.gradle.internal.http.socketTimeout=180000
-        shell: bash
+
         run: |
           set -euo pipefail
+
           java -version
-          grep -E 'minecraft_version=|forge_version=|mod_version=' gradle.properties
+
+          echo "Checking Gradle properties..."
+
+          grep -E \
+            'minecraft_version=|forge_version=|mod_version=' \
+            gradle.properties || true
+
           for attempt in 1 2 3; do
+
             echo "Super Path build attempt ${attempt}/3"
-            if gradle --no-daemon --max-workers=1 --no-configuration-cache clean build --stacktrace; then
+
+            if gradle \
+              --no-daemon \
+              --max-workers=1 \
+              --no-configuration-cache \
+              clean build --stacktrace
+            then
+              echo "Super Path BUILD SUCCESS!"
               exit 0
             fi
+
             if [ "$attempt" -lt 3 ]; then
-              echo 'Build failed; waiting 30 seconds before retry (useful for transient Forge/Maven timeouts).'
+              echo "Build failed. Retrying in 30 seconds..."
               sleep 30
             fi
+
           done
+
+          echo "Super Path BUILD FAILED!"
           exit 1
 
       - name: Upload Super Path JAR
@@ -191,4 +332,3 @@ jobs:
           path: ${{ steps.locate.outputs.superpath_dir }}/build/libs/*.jar
           if-no-files-found: error
           retention-days: 14
- 
