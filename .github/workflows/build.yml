@@ -33,6 +33,7 @@ jobs:
           - name: TienDao
             folder: TienDao
             target: tiendao
+
           - name: SuperPath
             folder: SuperPath
             target: superpath
@@ -65,7 +66,6 @@ jobs:
 
           ROOT="$GITHUB_WORKSPACE"
           SOURCE=""
-
           PROJECT="${{ matrix.mod.folder }}"
 
           echo "Searching for $PROJECT source..."
@@ -83,7 +83,7 @@ jobs:
             mkdir -p "$RUNNER_TEMP/source"
 
             while IFS= read -r ZIP; do
-              echo "Checking: $ZIP"
+              echo "Checking archive: $ZIP"
 
               DEST="$RUNNER_TEMP/source/$(basename "$ZIP" .zip)"
               mkdir -p "$DEST"
@@ -128,12 +128,18 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.0
         if: steps.target.outputs.skip != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.12.1"
+          gradle-version: "9.3.0"
           cache-disabled: true
+
+      - name: Verify build environment
+        if: steps.target.outputs.skip != 'true'
+        run: |
+          java -version
+          gradle --version
 
       - name: Build mod
         if: steps.target.outputs.skip != 'true'
